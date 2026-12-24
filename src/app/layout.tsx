@@ -1,10 +1,10 @@
-
 import type { Metadata } from "next";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Web App Starter",
-  description: "Reusable Next.js starter template",
+  title: "Project Execute",
+  description: "Secure workspace sign-in and account verification.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <Toaster position="top-center" closeButton />
+      </body>
     </html>
   );
 }
