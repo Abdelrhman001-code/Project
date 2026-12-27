@@ -1,9 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listStudents, listTeachers } from "../api";
+import {
+  listStudents,
+  listTeachers,
+  updateStudentName,
+  updateTeacherName,
+} from "../api";
 
 const mockOrder = vi.fn();
 const mockSelect = vi.fn(() => ({ order: mockOrder }));
-const mockFrom = vi.fn(() => ({ select: mockSelect }));
+const mockUpdateSelect = vi.fn();
+const mockEq = vi.fn(() => ({ select: mockUpdateSelect }));
+const mockUpdate = vi.fn(() => ({ eq: mockEq }));
+const mockFrom = vi.fn(() => ({
+  select: mockSelect,
+  update: mockUpdate,
+}));
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ from: mockFrom }),
@@ -98,6 +109,104 @@ describe("students-teachers-dashboard api", () => {
       error: {
         code: "load_failed",
         message: "Unable to load teachers. Please try again.",
+      },
+    });
+  });
+
+  it("updates only trimmed student name by student_id and returns the updated row", async () => {
+    const updatedRow = {
+      student_id: 1,
+      name: "Amina Ali",
+      status: "active",
+      balance: 0,
+      account_id: 10,
+      info_student_id: 20,
+    };
+    mockUpdateSelect.mockResolvedValue({ data: [updatedRow], error: null });
+
+    const result = await updateStudentName(1, "  Amina Ali  ");
+
+    expect(mockFrom).toHaveBeenCalledWith("students");
+    expect(mockUpdate).toHaveBeenCalledWith({ name: "Amina Ali" });
+    expect(mockEq).toHaveBeenCalledWith("student_id", 1);
+    expect(mockUpdateSelect).toHaveBeenCalledWith(
+      "student_id, name, status, balance, account_id, info_student_id",
+    );
+    expect(result).toEqual({ ok: true, data: updatedRow });
+  });
+
+  it("updates only trimmed teacher name by teacher_id and returns the updated row", async () => {
+    const updatedRow = {
+      teacher_id: 5,
+      name: "Tarek Salem",
+      status: null,
+      available_balance: 240,
+      pending_balance: 60,
+      account_id: 99,
+      info_teacher_id: null,
+    };
+    mockUpdateSelect.mockResolvedValue({ data: [updatedRow], error: null });
+
+    const result = await updateTeacherName(5, "  Tarek Salem ");
+
+    expect(mockFrom).toHaveBeenCalledWith("teachers");
+    expect(mockUpdate).toHaveBeenCalledWith({ name: "Tarek Salem" });
+    expect(mockEq).toHaveBeenCalledWith("teacher_id", 5);
+    expect(mockUpdateSelect).toHaveBeenCalledWith(
+      "teacher_id, name, status, available_balance, pending_balance, account_id, info_teacher_id",
+    );
+    expect(result).toEqual({ ok: true, data: updatedRow });
+  });
+
+  it("treats zero returned rows (silent RLS block or missing row) as update_failed", async () => {
+    mockUpdateSelect.mockResolvedValue({ data: [], error: null });
+
+    await expect(updateStudentName(999, "New Name")).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "update_failed",
+        message: "Unable to save the name. Please try again.",
+      },
+    });
+  });
+
+  it("maps update permission/network errors to generic update_failed without leaking raw text", async () => {
+    mockUpdateSelect.mockResolvedValue({
+      data: null,
+      error: {
+        code: "42501",
+        message: "new row violates row-level security policy",
+      },
+    });
+
+    await expect(updateTeacherName(5, "New Name")).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "update_failed",
+        message: "Unable to save the name. Please try again.",
+      },
+    });
+
+    mockUpdateSelect.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    await expect(updateStudentName(1, "New Name")).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "update_failed",
+        message: "Unable to save the name. Please try again.",
+      },
+    });
+  });
+
+  it("rejects empty or whitespace-only names without calling Supabase", async () => {
+    const result = await updateStudentName(1, "   ");
+
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "update_failed",
+        message: "Unable to save the name. Please try again.",
       },
     });
   });

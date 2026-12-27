@@ -8,7 +8,7 @@ export interface DashboardData {
   teachers: TeacherRow[];
 }
 
-export type DashboardErrorCode = "load_failed";
+export type DashboardErrorCode = "load_failed" | "update_failed";
 
 export interface DashboardError {
   code: DashboardErrorCode;
@@ -31,7 +31,11 @@ export interface TableSectionState<TRow> {
   status: TableSectionStatus;
   data: TRow[];
   error: DashboardError | null;
+  isSaving: boolean;
+  saveError: DashboardError | null;
   retry: () => void;
+  updateName: (id: number, name: string) => Promise<DashboardResult<TRow>>;
+  clearSaveError: () => void;
 }
 
 export const NULL_PLACEHOLDER = "—";

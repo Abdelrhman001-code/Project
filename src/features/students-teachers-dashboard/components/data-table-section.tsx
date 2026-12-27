@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Inbox, RotateCw } from "lucide-react";
+import { AlertCircle, Inbox, Pencil, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   NULL_PLACEHOLDER,
@@ -15,6 +15,8 @@ interface DataTableSectionProps<TRow> {
   state: TableSectionState<TRow>;
   emptyMessage: string;
   getRowKey: (row: TRow) => string | number;
+  getRowName: (row: TRow) => string;
+  onEditRow: (row: TRow) => void;
 }
 
 function renderCellValue(value: unknown) {
@@ -38,6 +40,8 @@ export function DataTableSection<TRow>({
   state,
   emptyMessage,
   getRowKey,
+  getRowName,
+  onEditRow,
 }: DataTableSectionProps<TRow>) {
   const headingId = `${id}-heading`;
 
@@ -137,6 +141,12 @@ export function DataTableSection<TRow>({
                       {column.label}
                     </th>
                   ))}
+                  <th
+                    scope="col"
+                    className="text-muted-foreground px-4 py-2.5 text-right text-xs font-medium whitespace-nowrap"
+                  >
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-border divide-y">
@@ -156,6 +166,17 @@ export function DataTableSection<TRow>({
                         {renderCellValue(row[column.key])}
                       </td>
                     ))}
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${getRowName(row)}`}
+                        onClick={() => onEditRow(row)}
+                        className="border-border bg-surface text-foreground hover:bg-surface-muted focus-visible:ring-ring/30 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2"
+                      >
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
