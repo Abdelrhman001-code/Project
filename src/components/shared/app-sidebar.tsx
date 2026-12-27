@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
-import { LayoutDashboard, Menu, X } from "lucide-react";
+import { BarChart3, LayoutDashboard, Menu, X } from "lucide-react";
 import { APP_NAV_ITEMS, type AppNavItem } from "@/config/app";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +12,8 @@ function getNavIcon(itemId: AppNavItem["id"]) {
   switch (itemId) {
     case "dashboard":
       return LayoutDashboard;
+    case "analytics":
+      return BarChart3;
   }
 }
 

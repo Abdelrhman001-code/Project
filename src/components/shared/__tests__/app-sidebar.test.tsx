@@ -14,27 +14,49 @@ describe("AppSidebar", () => {
     mockPathname = "/dashboard";
   });
 
-  it("renders Dashboard as the first navigation item with active state on /dashboard", () => {
+  it("renders Dashboard first and Analytics second with active state on /dashboard", () => {
     render(<AppSidebar />);
 
     const nav = screen.getByRole("navigation", { name: /main navigation/i });
     const links = within(nav).getAllByRole("link");
 
+    expect(links).toHaveLength(2);
     expect(links[0]).toHaveTextContent("Dashboard");
     expect(links[0]).toHaveAttribute("href", "/dashboard");
     expect(links[0]).toHaveAttribute("aria-current", "page");
+    expect(links[1]).toHaveTextContent("Analytics");
+    expect(links[1]).toHaveAttribute("href", "/analytics");
+    expect(links[1]).not.toHaveAttribute("aria-current");
   });
 
-  it("does not mark Dashboard active on a different route", () => {
+  it("marks Analytics active only on /analytics", () => {
+    mockPathname = "/analytics";
+    render(<AppSidebar />);
+
+    const nav = screen.getByRole("navigation", { name: /main navigation/i });
+    const dashboardLink = within(nav).getByRole("link", { name: "Dashboard" });
+    const analyticsLink = within(nav).getByRole("link", { name: "Analytics" });
+
+    expect(dashboardLink).not.toHaveAttribute("aria-current");
+    expect(analyticsLink).toHaveAttribute("href", "/analytics");
+    expect(analyticsLink).toHaveAttribute("aria-current", "page");
+  });
+
+  it("does not mark Dashboard or Analytics active on a different route", () => {
     mockPathname = "/other";
     render(<AppSidebar />);
 
-    const link = screen.getByRole("link", { name: "Dashboard" });
-    expect(link).not.toHaveAttribute("aria-current");
+    expect(
+      screen.getByRole("link", { name: "Dashboard" }),
+    ).not.toHaveAttribute("aria-current");
+    expect(
+      screen.getByRole("link", { name: "Analytics" }),
+    ).not.toHaveAttribute("aria-current");
   });
 
-  it("opens and closes the mobile navigation drawer", async () => {
+  it("opens and closes the mobile navigation drawer with Dashboard and Analytics", async () => {
     const user = userEvent.setup();
+    mockPathname = "/analytics";
     render(<AppSidebar />);
 
     await user.click(
@@ -42,9 +64,14 @@ describe("AppSidebar", () => {
     );
 
     const dialog = await screen.findByRole("dialog");
-    const mobileLink = within(dialog).getByRole("link", { name: "Dashboard" });
-    expect(mobileLink).toHaveAttribute("href", "/dashboard");
-    expect(mobileLink).toHaveAttribute("aria-current", "page");
+    const mobileLinks = within(dialog).getAllByRole("link");
+    expect(mobileLinks).toHaveLength(2);
+    expect(mobileLinks[0]).toHaveTextContent("Dashboard");
+    expect(mobileLinks[0]).toHaveAttribute("href", "/dashboard");
+    expect(mobileLinks[0]).not.toHaveAttribute("aria-current");
+    expect(mobileLinks[1]).toHaveTextContent("Analytics");
+    expect(mobileLinks[1]).toHaveAttribute("href", "/analytics");
+    expect(mobileLinks[1]).toHaveAttribute("aria-current", "page");
 
     await user.click(
       within(dialog).getByRole("button", { name: /close navigation menu/i }),

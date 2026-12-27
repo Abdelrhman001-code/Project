@@ -2,6 +2,7 @@ export const APP_ROUTES = {
   home: "/",
   login: "/login",
   dashboard: "/dashboard",
+  analytics: "/analytics",
   authCallback: "/api/auth/callback",
 } as const;
 
@@ -10,6 +11,11 @@ export const APP_NAV_ITEMS = [
     id: "dashboard",
     label: "Dashboard",
     href: APP_ROUTES.dashboard,
+  },
+  {
+    id: "analytics",
+    label: "Analytics",
+    href: APP_ROUTES.analytics,
   },
 ] as const;
 
