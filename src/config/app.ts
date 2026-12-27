@@ -5,6 +5,16 @@ export const APP_ROUTES = {
   authCallback: "/api/auth/callback",
 } as const;
 
+export const APP_NAV_ITEMS = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    href: APP_ROUTES.dashboard,
+  },
+] as const;
+
+export type AppNavItem = (typeof APP_NAV_ITEMS)[number];
+
 export const AUTH_CONFIG = {
   nameMinLength: 2,
   nameMaxLength: 100,
