@@ -25,7 +25,8 @@
     "test:ui": "vitest --ui",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "ui": "shadcn"
+    "ui": "shadcn",
+    "gen:types": "supabase gen types typescript --db-url \"postgresql://postgres.your-tenant-id:your-super-secret-and-long-postgres-password@127.0.0.1:5432/postgres\" --schema public > src/lib/supabase/database.types.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
