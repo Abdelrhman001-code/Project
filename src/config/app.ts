@@ -4,6 +4,7 @@ export const APP_ROUTES = {
   dashboard: "/dashboard",
   analytics: "/analytics",
   authCallback: "/api/auth/callback",
+  deleteAccount: "/api/account/delete",
 } as const;
 
 export const APP_NAV_ITEMS = [

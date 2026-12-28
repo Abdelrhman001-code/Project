@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Dialog } from "radix-ui";
 import { BarChart3, LayoutDashboard, Menu, X } from "lucide-react";
 import { APP_NAV_ITEMS, type AppNavItem } from "@/config/app";
+import { AccountSettingsMenu } from "@/features/auth/components/account-settings-menu";
 import { cn } from "@/lib/utils";
 
 function getNavIcon(itemId: AppNavItem["id"]) {
@@ -93,6 +94,11 @@ export function AppSidebar() {
                 pathname={pathname}
                 onNavigate={() => setMobileOpen(false)}
               />
+              <div className="border-border mt-auto border-t pt-3">
+                <AccountSettingsMenu
+                  onActionComplete={() => setMobileOpen(false)}
+                />
+              </div>
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
@@ -108,6 +114,9 @@ export function AppSidebar() {
           </span>
         </div>
         <SidebarNav pathname={pathname} />
+        <div className="border-border mt-auto border-t pt-3">
+          <AccountSettingsMenu />
+        </div>
       </aside>
     </>
   );

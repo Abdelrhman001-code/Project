@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTH_CONFIG } from "@/config/app";
 import {
+  deleteAccount,
   resendSignupOtp,
   signIn,
   signInWithGoogle,
+  signOut,
   signUp,
   verifySignupOtp,
 } from "../api";
@@ -13,6 +16,7 @@ const mockAuth = {
   verifyOtp: vi.fn(),
   resend: vi.fn(),
   signInWithOAuth: vi.fn(),
+  signOut: vi.fn(),
 };
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -135,5 +139,87 @@ describe("auth api", () => {
       provider: "google",
       options: { redirectTo: `${window.location.origin}/api/auth/callback` },
     });
+  });
+
+  it("signs out and clears pending OTP state", async () => {
+    window.sessionStorage.setItem(
+      AUTH_CONFIG.pendingOtpStorageKey,
+      JSON.stringify({ email: "user@example.com", cooldownEndsAt: 0, source: "sign-up" }),
+    );
+    mockAuth.signOut.mockResolvedValue({ error: null });
+
+    const result = await signOut();
+
+    expect(result).toEqual({ ok: true, data: undefined });
+    expect(mockAuth.signOut).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(AUTH_CONFIG.pendingOtpStorageKey)).toBeNull();
+  });
+
+  it("returns safe error when signOut fails and keeps pending OTP state", async () => {
+    window.sessionStorage.setItem(
+      AUTH_CONFIG.pendingOtpStorageKey,
+      JSON.stringify({ email: "user@example.com", cooldownEndsAt: 0, source: "sign-up" }),
+    );
+    mockAuth.signOut.mockResolvedValue({ error: { message: "boom" } });
+
+    const result = await signOut();
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "unknown",
+        message: "We couldn't sign you out. Please try again.",
+      },
+    });
+    expect(window.sessionStorage.getItem(AUTH_CONFIG.pendingOtpStorageKey)).not.toBeNull();
+  });
+
+  it("deletes account via /api/account/delete, clears local session and OTP state", async () => {
+    window.sessionStorage.setItem(
+      AUTH_CONFIG.pendingOtpStorageKey,
+      JSON.stringify({ email: "user@example.com", cooldownEndsAt: 0, source: "sign-up" }),
+    );
+    mockAuth.signOut.mockResolvedValue({ error: null });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const result = await deleteAccount();
+
+    expect(result).toEqual({ ok: true, data: undefined });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/account/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(mockAuth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(window.sessionStorage.getItem(AUTH_CONFIG.pendingOtpStorageKey)).toBeNull();
+    fetchSpy.mockRestore();
+  });
+
+  it("returns 401 and server error safely on failed deleteAccount", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ error: "no" }), { status: 401 }));
+
+    const unauth = await deleteAccount();
+    expect(unauth.ok).toBe(false);
+    if (!unauth.ok) {
+      expect(unauth.status).toBe(401);
+    }
+
+    fetchSpy.mockResolvedValue(
+      new Response(JSON.stringify({ error: "internal" }), { status: 500 }),
+    );
+    const failed = await deleteAccount();
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.status).toBe(500);
+      expect(failed.error.message).toBe(
+        "We couldn't delete your account. Please try again.",
+      );
+    }
+
+    expect(mockAuth.signOut).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });
