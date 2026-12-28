@@ -5,8 +5,10 @@ import {
   updateStudentName,
   updateTeacherName,
 } from "../api";
+import { DASHBOARD_PAGE_SIZE, type StudentRow, type TeacherRow } from "../types";
 
-const mockOrder = vi.fn();
+const mockRange = vi.fn();
+const mockOrder = vi.fn(() => ({ range: mockRange }));
 const mockSelect = vi.fn(() => ({ order: mockOrder }));
 const mockUpdateSelect = vi.fn();
 const mockEq = vi.fn(() => ({ select: mockUpdateSelect }));
@@ -20,23 +22,37 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ from: mockFrom }),
 }));
 
+function makeStudents(count: number, startId = 1): StudentRow[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    student_id: startId + idx,
+    name: `Student ${startId + idx}`,
+    status: "active",
+    balance: 0,
+    account_id: 10,
+    info_student_id: startId + idx,
+  }));
+}
+
+function makeTeachers(count: number, startId = 1): TeacherRow[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    teacher_id: startId + idx,
+    name: `Teacher ${startId + idx}`,
+    status: null,
+    available_balance: 150.5,
+    pending_balance: null,
+    account_id: null,
+    info_teacher_id: startId + idx,
+  }));
+}
+
 describe("students-teachers-dashboard api", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("queries students with exact columns ordered by student_id ascending", async () => {
-    const rows = [
-      {
-        student_id: 1,
-        name: "Amina Hassan",
-        status: "active",
-        balance: 0,
-        account_id: 10,
-        info_student_id: 20,
-      },
-    ];
-    mockOrder.mockResolvedValue({ data: rows, error: null });
+  it("queries students page with exact columns, no count option, ascending student_id order, and PAGE_SIZE+1 range", async () => {
+    const rows = makeStudents(1);
+    mockRange.mockResolvedValue({ data: rows, error: null });
 
     const result = await listStudents();
 
@@ -45,22 +61,16 @@ describe("students-teachers-dashboard api", () => {
       "student_id, name, status, balance, account_id, info_student_id",
     );
     expect(mockOrder).toHaveBeenCalledWith("student_id", { ascending: true });
-    expect(result).toEqual({ ok: true, data: rows });
+    expect(mockRange).toHaveBeenCalledWith(0, DASHBOARD_PAGE_SIZE);
+    expect(result).toEqual({
+      ok: true,
+      data: { rows, hasMore: false },
+    });
   });
 
-  it("queries teachers with exact columns ordered by teacher_id ascending", async () => {
-    const rows = [
-      {
-        teacher_id: 2,
-        name: "Karim Nabil",
-        status: null,
-        available_balance: 150.5,
-        pending_balance: null,
-        account_id: null,
-        info_teacher_id: 30,
-      },
-    ];
-    mockOrder.mockResolvedValue({ data: rows, error: null });
+  it("queries teachers page with exact columns, no count option, ascending teacher_id order, and PAGE_SIZE+1 range", async () => {
+    const rows = makeTeachers(1, 2);
+    mockRange.mockResolvedValue({ data: rows, error: null });
 
     const result = await listTeachers();
 
@@ -69,18 +79,67 @@ describe("students-teachers-dashboard api", () => {
       "teacher_id, name, status, available_balance, pending_balance, account_id, info_teacher_id",
     );
     expect(mockOrder).toHaveBeenCalledWith("teacher_id", { ascending: true });
-    expect(result).toEqual({ ok: true, data: rows });
+    expect(mockRange).toHaveBeenCalledWith(0, DASHBOARD_PAGE_SIZE);
+    expect(result).toEqual({
+      ok: true,
+      data: { rows, hasMore: false },
+    });
   });
 
-  it("returns empty array when Supabase returns null data without error", async () => {
-    mockOrder.mockResolvedValue({ data: null, error: null });
+  it("slices to 20 rows and sets hasMore=true when 21 rows are returned", async () => {
+    const twentyOneStudents = makeStudents(DASHBOARD_PAGE_SIZE + 1, 1);
+    mockRange.mockResolvedValue({ data: twentyOneStudents, error: null });
 
-    await expect(listStudents()).resolves.toEqual({ ok: true, data: [] });
-    await expect(listTeachers()).resolves.toEqual({ ok: true, data: [] });
+    const result = await listStudents(0);
+
+    expect(mockRange).toHaveBeenCalledWith(0, 20);
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        rows: twentyOneStudents.slice(0, DASHBOARD_PAGE_SIZE),
+        hasMore: true,
+      },
+    });
   });
 
-  it("maps RLS/permission errors to a generic message without leaking backend text", async () => {
-    mockOrder.mockResolvedValue({
+  it("requests subsequent pages at the provided offset and sets hasMore=false at exactly 20 rows", async () => {
+    const twentyTeachers = makeTeachers(DASHBOARD_PAGE_SIZE, 21);
+    mockRange.mockResolvedValue({ data: twentyTeachers, error: null });
+
+    const result = await listTeachers(20);
+
+    expect(mockRange).toHaveBeenCalledWith(20, 40);
+    expect(result).toEqual({
+      ok: true,
+      data: { rows: twentyTeachers, hasMore: false },
+    });
+  });
+
+  it("normalizes invalid offsets to 0", async () => {
+    mockRange.mockResolvedValue({ data: [], error: null });
+
+    await listStudents(-5);
+    expect(mockRange).toHaveBeenLastCalledWith(0, DASHBOARD_PAGE_SIZE);
+
+    await listTeachers(Number.NaN);
+    expect(mockRange).toHaveBeenLastCalledWith(0, DASHBOARD_PAGE_SIZE);
+  });
+
+  it("returns empty page with hasMore=false when Supabase returns null data without error", async () => {
+    mockRange.mockResolvedValue({ data: null, error: null });
+
+    await expect(listStudents()).resolves.toEqual({
+      ok: true,
+      data: { rows: [], hasMore: false },
+    });
+    await expect(listTeachers()).resolves.toEqual({
+      ok: true,
+      data: { rows: [], hasMore: false },
+    });
+  });
+
+  it("maps initial RLS/permission errors to a generic message without leaking backend text", async () => {
+    mockRange.mockResolvedValue({
       data: null,
       error: {
         code: "42501",
@@ -88,7 +147,7 @@ describe("students-teachers-dashboard api", () => {
       },
     });
 
-    const result = await listStudents();
+    const result = await listStudents(0);
 
     expect(result).toEqual({
       ok: false,
@@ -99,10 +158,38 @@ describe("students-teachers-dashboard api", () => {
     });
   });
 
-  it("catches thrown network failures and returns a generic error", async () => {
-    mockOrder.mockRejectedValue(new TypeError("Failed to fetch secret-host"));
+  it("maps load-more errors and thrown failures to generic load-more messages without leaking raw text", async () => {
+    mockRange.mockResolvedValue({
+      data: null,
+      error: {
+        code: "42501",
+        message: "permission denied for table students",
+      },
+    });
 
-    const result = await listTeachers();
+    await expect(listStudents(20)).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "load_failed",
+        message: "Unable to load more students. Please try again.",
+      },
+    });
+
+    mockRange.mockRejectedValue(new TypeError("Failed to fetch secret-host"));
+
+    await expect(listTeachers(20)).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "load_failed",
+        message: "Unable to load more teachers. Please try again.",
+      },
+    });
+  });
+
+  it("catches thrown initial network failures and returns a generic error", async () => {
+    mockRange.mockRejectedValue(new TypeError("Failed to fetch secret-host"));
+
+    const result = await listTeachers(0);
 
     expect(result).toEqual({
       ok: false,

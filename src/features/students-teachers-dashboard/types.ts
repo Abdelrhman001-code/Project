@@ -27,13 +27,24 @@ export interface TableColumnDefinition<TRow> {
 
 export type TableSectionStatus = "loading" | "success" | "error";
 
+export const DASHBOARD_PAGE_SIZE = 20;
+
+export interface PageResult<TRow> {
+  rows: TRow[];
+  hasMore: boolean;
+}
+
 export interface TableSectionState<TRow> {
   status: TableSectionStatus;
   data: TRow[];
   error: DashboardError | null;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  loadMoreError: DashboardError | null;
   isSaving: boolean;
   saveError: DashboardError | null;
   retry: () => void;
+  loadMore: () => void;
   updateName: (id: number, name: string) => Promise<DashboardResult<TRow>>;
   clearSaveError: () => void;
 }

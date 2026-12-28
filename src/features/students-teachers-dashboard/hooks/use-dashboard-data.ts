@@ -10,6 +10,7 @@ import {
 import type {
   DashboardError,
   DashboardResult,
+  PageResult,
   StudentRow,
   TableSectionState,
   TableSectionStatus,
@@ -20,13 +21,20 @@ interface SectionSnapshot<TRow> {
   status: TableSectionStatus;
   data: TRow[];
   error: DashboardError | null;
+  hasMore: boolean;
+}
+
+interface SectionMeta {
+  status: TableSectionStatus;
+  hasMore: boolean;
+  offset: number;
 }
 
 const getStudentId = (row: StudentRow) => row.student_id;
 const getTeacherId = (row: TeacherRow) => row.teacher_id;
 
 function useTableSection<TRow>(
-  fetcher: () => Promise<DashboardResult<TRow[]>>,
+  fetcher: (offset?: number) => Promise<DashboardResult<PageResult<TRow>>>,
   updater: (id: number, name: string) => Promise<DashboardResult<TRow>>,
   getRowId: (row: TRow) => number,
 ): TableSectionState<TRow> {
@@ -35,12 +43,24 @@ function useTableSection<TRow>(
     status: "loading",
     data: [],
     error: null,
+    hasMore: false,
   });
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<DashboardError | null>(
+    null,
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<DashboardError | null>(null);
 
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const requestVersionRef = useRef(0);
+  const stateRef = useRef<SectionMeta>({
+    status: "loading",
+    hasMore: false,
+    offset: 0,
+  });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -50,18 +70,51 @@ function useTableSection<TRow>(
   }, []);
 
   useEffect(() => {
-    let active = true;
+    stateRef.current = {
+      status: snapshot.status,
+      hasMore: snapshot.hasMore,
+      offset: snapshot.data.length,
+    };
+  }, [snapshot.status, snapshot.hasMore, snapshot.data.length]);
 
-    void fetcher().then((result) => {
-      if (!active) {
+  useEffect(() => {
+    let active = true;
+    const version = ++requestVersionRef.current;
+    loadingMoreRef.current = false;
+    stateRef.current = { status: "loading", hasMore: false, offset: 0 };
+
+    void fetcher(0).then((result) => {
+      if (
+        !active ||
+        !mountedRef.current ||
+        requestVersionRef.current !== version
+      ) {
         return;
       }
 
       if (result.ok) {
-        setSnapshot({ status: "success", data: result.data, error: null });
+        stateRef.current = {
+          status: "success",
+          hasMore: result.data.hasMore,
+          offset: result.data.rows.length,
+        };
+        setSnapshot({
+          status: "success",
+          data: result.data.rows,
+          error: null,
+          hasMore: result.data.hasMore,
+        });
       } else {
-        setSnapshot({ status: "error", data: [], error: result.error });
+        stateRef.current = { status: "error", hasMore: false, offset: 0 };
+        setSnapshot({
+          status: "error",
+          data: [],
+          error: result.error,
+          hasMore: false,
+        });
       }
+      setIsLoadingMore(false);
+      setLoadMoreError(null);
     });
 
     return () => {
@@ -70,10 +123,71 @@ function useTableSection<TRow>(
   }, [fetcher, reloadKey]);
 
   const retry = useCallback(() => {
-    setSnapshot({ status: "loading", data: [], error: null });
+    requestVersionRef.current += 1;
+    loadingMoreRef.current = false;
+    stateRef.current = { status: "loading", hasMore: false, offset: 0 };
+    setSnapshot({ status: "loading", data: [], error: null, hasMore: false });
+    setIsLoadingMore(false);
+    setLoadMoreError(null);
     setSaveError(null);
     setReloadKey((prev) => prev + 1);
   }, []);
+
+  const loadMore = useCallback(() => {
+    const current = stateRef.current;
+    if (
+      loadingMoreRef.current ||
+      current.status !== "success" ||
+      !current.hasMore
+    ) {
+      return;
+    }
+
+    const version = requestVersionRef.current;
+    const offset = current.offset;
+    loadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    setLoadMoreError(null);
+
+    void (async () => {
+      try {
+        const result = await fetcher(offset);
+
+        if (!mountedRef.current || requestVersionRef.current !== version) {
+          return;
+        }
+
+        if (result.ok) {
+          setSnapshot((prev) => {
+            if (prev.status !== "success") {
+              return prev;
+            }
+
+            const existingIds = new Set(prev.data.map(getRowId));
+            const newRows = result.data.rows.filter(
+              (row) => !existingIds.has(getRowId(row)),
+            );
+
+            return {
+              status: "success",
+              data: newRows.length > 0 ? [...prev.data, ...newRows] : prev.data,
+              error: null,
+              hasMore: result.data.hasMore,
+            };
+          });
+        } else {
+          setLoadMoreError(result.error);
+        }
+      } finally {
+        if (requestVersionRef.current === version) {
+          loadingMoreRef.current = false;
+          if (mountedRef.current) {
+            setIsLoadingMore(false);
+          }
+        }
+      }
+    })();
+  }, [fetcher, getRowId]);
 
   const clearSaveError = useCallback(() => {
     setSaveError(null);
@@ -128,9 +242,13 @@ function useTableSection<TRow>(
     status: snapshot.status,
     data: snapshot.data,
     error: snapshot.error,
+    hasMore: snapshot.hasMore,
+    isLoadingMore,
+    loadMoreError,
     isSaving,
     saveError,
     retry,
+    loadMore,
     updateName,
     clearSaveError,
   };

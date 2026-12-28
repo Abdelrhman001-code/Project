@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Inbox, Pencil, RotateCw } from "lucide-react";
+import { AlertCircle, Inbox, Loader2, Pencil, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   NULL_PLACEHOLDER,
@@ -128,60 +128,108 @@ export function DataTableSection<TRow>({
         )}
 
         {state.status === "success" && state.data.length > 0 && (
-          <div className="border-border overflow-x-auto rounded-md border">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="border-border bg-surface-muted border-b">
-                <tr>
-                  {columns.map((column) => (
-                    <th
-                      key={column.key}
-                      scope="col"
-                      className="text-muted-foreground px-4 py-2.5 text-xs font-medium whitespace-nowrap"
-                    >
-                      {column.label}
-                    </th>
-                  ))}
-                  <th
-                    scope="col"
-                    className="text-muted-foreground px-4 py-2.5 text-right text-xs font-medium whitespace-nowrap"
-                  >
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-border divide-y">
-                {state.data.map((row) => (
-                  <tr
-                    key={getRowKey(row)}
-                    className="hover:bg-surface-muted/60 transition-colors"
-                  >
+          <>
+            <div className="border-border overflow-x-auto rounded-md border">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-border bg-surface-muted border-b">
+                  <tr>
                     {columns.map((column) => (
-                      <td
+                      <th
                         key={column.key}
-                        className={cn(
-                          "text-foreground px-4 py-3 whitespace-nowrap",
-                          column.isNumeric && "tabular-nums",
-                        )}
+                        scope="col"
+                        className="text-muted-foreground px-4 py-2.5 text-xs font-medium whitespace-nowrap"
                       >
-                        {renderCellValue(row[column.key])}
-                      </td>
+                        {column.label}
+                      </th>
                     ))}
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        aria-label={`Edit ${getRowName(row)}`}
-                        onClick={() => onEditRow(row)}
-                        className="border-border bg-surface text-foreground hover:bg-surface-muted focus-visible:ring-ring/30 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2"
-                      >
-                        <Pencil className="size-3.5" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                    </td>
+                    <th
+                      scope="col"
+                      className="text-muted-foreground px-4 py-2.5 text-right text-xs font-medium whitespace-nowrap"
+                    >
+                      Actions
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-border divide-y">
+                  {state.data.map((row) => (
+                    <tr
+                      key={getRowKey(row)}
+                      className="hover:bg-surface-muted/60 transition-colors"
+                    >
+                      {columns.map((column) => (
+                        <td
+                          key={column.key}
+                          className={cn(
+                            "text-foreground px-4 py-3 whitespace-nowrap",
+                            column.isNumeric && "tabular-nums",
+                          )}
+                        >
+                          {renderCellValue(row[column.key])}
+                        </td>
+                      ))}
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${getRowName(row)}`}
+                          onClick={() => onEditRow(row)}
+                          className="border-border bg-surface text-foreground hover:bg-surface-muted focus-visible:ring-ring/30 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2"
+                        >
+                          <Pencil className="size-3.5" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {state.loadMoreError && (
+              <div
+                role="alert"
+                className="border-danger-border bg-danger-surface text-danger mt-3 flex flex-col items-start justify-between gap-3 rounded-md border p-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle
+                    className="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm leading-5">
+                    {state.loadMoreError.message}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={state.isLoadingMore}
+                  onClick={state.loadMore}
+                  className="border-danger-border bg-surface text-foreground hover:bg-surface-muted focus-visible:ring-ring/30 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RotateCw className="size-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </div>
+            )}
+
+            {!state.loadMoreError && state.hasMore && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  disabled={state.isLoadingMore}
+                  aria-busy={state.isLoadingMore}
+                  onClick={state.loadMore}
+                  className="border-border bg-surface text-foreground hover:bg-surface-muted focus-visible:ring-ring/30 inline-flex h-9 items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {state.isLoadingMore && (
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{state.isLoadingMore ? "Loading…" : "Load more"}</span>
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
